@@ -88,22 +88,7 @@ export function matchesSegment(c: Customer, segment: Segment): boolean {
 }
 export function orderLabel(c: Customer): string {
   return c.orderCount > 0
-    ? c.orderCount + ' order(s) · A
-
-export const STAGES = [
-  { id: 'NEW', label: 'New lead' },
-  { id: 'VISITED', label: 'Visited' },
-  { id: 'QUOTED', label: 'Quoted' },
-  { id: 'FOLLOW_UP', label: 'Follow-up' },
-  { id: 'WON', label: 'Won' },
-  { id: 'LOST', label: 'Lost' }
-] as const
-export const emptyCustomer: CustomerDraft = {
-  name: '', phone: '', email: '', source: '', location: '', notes: '',
-  marketingConsent: false, consentSource: '', optedOut: false,
-  emailMarketingConsent: false, emailConsentSource: ''
-}
- + (c.totalSpendCents / 100).toLocaleString('en-AU', { maximumFractionDigits: 2 })
+    ? c.orderCount + ' order(s) · A$' + (c.totalSpendCents / 100).toLocaleString('en-AU', { maximumFractionDigits: 2 })
     : 'No orders'
 }
 
@@ -117,5 +102,6 @@ export const STAGES = [
 ] as const
 export const emptyCustomer: CustomerDraft = {
   name: '', phone: '', email: '', source: '', location: '', notes: '',
-  marketingConsent: false, consentSource: '', optedOut: false
+  marketingConsent: false, consentSource: '', optedOut: false,
+  emailMarketingConsent: false, emailConsentSource: ''
 }
