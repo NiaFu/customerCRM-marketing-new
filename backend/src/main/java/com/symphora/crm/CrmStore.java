@@ -25,7 +25,12 @@ public class CrmStore {
         r.getString("email"), r.getString("source"), r.getString("location"),
         r.getString("notes"), r.getBoolean("marketing_consent"),
         r.getString("consent_source"), time(r, "consent_at"),
-        r.getTimestamp("opted_out_at") != null, time(r,"created_at"), List.of());
+        r.getTimestamp("opted_out_at") != null, time(r,"created_at"), List.of(),
+        r.getString("erp_customer_id"), r.getString("erp_owner_id"),
+        r.getInt("erp_order_count"), r.getLong("erp_total_spend_cents"),
+        r.getObject("erp_next_follow_up_at", LocalDate.class), r.getString("erp_budget_range"),
+        r.getString("erp_notes"), r.getBoolean("do_not_email"),
+        r.getBoolean("email_marketing_consent"), r.getString("email_consent_source"));
 
     private static final RowMapper<Deal> DEAL = (r,n) -> new Deal(
         r.getLong("id"), r.getLong("customer_id"), r.getString("customer_name"),
@@ -57,14 +62,20 @@ public class CrmStore {
     private static void consentCheck(CustomerInput in) {
         if (flag(in.marketingConsent()) && optional(in.consentSource())==null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "Record the actual source of marketing consent before enabling it");
+                "Record the actual source of SMS marketing consent before enabling it");
+        }
+        if (flag(in.emailMarketingConsent()) && optional(in.emailConsentSource())==null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Record the actual source of email marketing consent before enabling it");
         }
     }
 
     private Customer withTags(Customer c) {
         return new Customer(c.id(),c.name(),c.phone(),c.email(),c.source(),c.location(),
             c.notes(),c.marketingConsent(),c.consentSource(),c.consentAt(),c.optedOut(),
-            c.createdAt(),customerTags(c.id()));
+            c.createdAt(),customerTags(c.id()),
+            c.erpCustomerId(),c.erpOwnerId(),c.orderCount(),c.totalSpendCents(),c.nextFollowUpAt(),
+            c.budgetRange(),c.erpNotes(),c.doNotEmail(),c.emailMarketingConsent(),c.emailConsentSource());
     }
 
     public List<Customer> customers(String search, Long tagId) {
@@ -89,16 +100,19 @@ public class CrmStore {
         boolean out=flag(in.optedOut());
         boolean consent=flag(in.marketingConsent()) && !out;
         Long id=db.sql("""
-            INSERT INTO customers(name,phone,email,source,location,notes,marketing_consent,consent_source,consent_at,opted_out_at)
+            INSERT INTO customers(name,phone,email,source,location,notes,marketing_consent,consent_source,consent_at,opted_out_at,email_marketing_consent,email_consent_source)
             VALUES (:name,:phone,:email,:source,:location,:notes,:consent,:sourceText,
                     CASE WHEN :consent THEN now() ELSE NULL END,
-                    CASE WHEN :out THEN now() ELSE NULL END) RETURNING id
+                    CASE WHEN :out THEN now() ELSE NULL END,:emailConsent,:emailSourceText) RETURNING id
             """)
             .param("name",in.name().trim()).param("phone",PhoneNumbers.normalize(in.phone()))
             .param("email",optional(in.email())).param("source",optional(in.source()))
             .param("location",optional(in.location())).param("notes",optional(in.notes()))
             .param("consent",consent).param("sourceText",consent ? optional(in.consentSource()) : null)
-            .param("out",out).query(Long.class).single();
+            .param("out",out)
+            .param("emailConsent",flag(in.emailMarketingConsent()))
+            .param("emailSourceText",flag(in.emailMarketingConsent()) ? optional(in.emailConsentSource()) : null)
+            .query(Long.class).single();
         return customer(id);
     }
 
@@ -115,6 +129,8 @@ public class CrmStore {
               marketing_consent=:consent,
               consent_source=:sourceText,
               opted_out_at=CASE WHEN :out THEN COALESCE(opted_out_at,now()) ELSE NULL END,
+              email_marketing_consent=:emailConsent,
+              email_consent_source=:emailSourceText,
               updated_at=now()
             WHERE id=:id
             """)
@@ -123,7 +139,10 @@ public class CrmStore {
             .param("email",optional(in.email())).param("source",optional(in.source()))
             .param("location",optional(in.location())).param("notes",optional(in.notes()))
             .param("consent",consent).param("sourceText",consent ? optional(in.consentSource()) : null)
-            .param("out",out).update();
+            .param("out",out)
+            .param("emailConsent",flag(in.emailMarketingConsent()))
+            .param("emailSourceText",flag(in.emailMarketingConsent()) ? optional(in.emailConsentSource()) : null)
+            .update();
         return customer(id);
     }
 
