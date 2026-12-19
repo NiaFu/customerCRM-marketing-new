@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, clearLogin, del, patch, post, put, setLogin } from './api'
+import Communications from './Communications'
 import {
-  STAGES, emptyCustomer,
-  type Activity, type Customer, type CustomerDraft, type Deal, type Session, type Sms, type Tag
+  STAGES, SEGMENTS, emptyCustomer, matchesSegment, orderLabel,
+  type Activity, type Customer, type CustomerDraft, type Deal, type Session, type Sms, type Tag, type Segment,
+  type ErpSyncStatus, type ErpSyncResult
 } from './types'
 
-type Page = 'dashboard' | 'customers' | 'pipeline' | 'tags'
+type Page = 'dashboard' | 'customers' | 'pipeline' | 'tags' | 'communications'
 const nav: { id: Page; label: string; symbol: string }[] = [
   { id: 'dashboard', label: 'Overview', symbol: '◫' },
   { id: 'customers', label: 'Customers', symbol: '♧' },
   { id: 'pipeline', label: 'Sales pipeline', symbol: '▥' },
   { id: 'tags', label: 'Customer tags', symbol: '◇' },
+  { id: 'communications', label: 'SMS & email', symbol: '✉' },
 ]
 
 const currency = (value: number) =>
@@ -41,7 +44,9 @@ function CustomerFields({ draft, onChange }: {
     <div className="full consent-panel">
       <label className="check-line"><input type="checkbox" checked={draft.marketingConsent} disabled={draft.optedOut} onChange={e => field('marketingConsent', e.target.checked)} /> Marketing SMS consent explicitly confirmed</label>
       {draft.marketingConsent && <label>Consent source *<input required maxLength={140} value={draft.consentSource} onChange={e => field('consentSource', e.target.value)} placeholder="e.g. showroom opt-in form, 24 Nov 2026" /></label>}
-      <label className="check-line"><input type="checkbox" checked={draft.optedOut} onChange={e => onChange({ ...draft, optedOut: e.target.checked, marketingConsent: e.target.checked ? false : draft.marketingConsent })} /> Customer opted out of marketing</label>
+      <label className="check-line"><input type="checkbox" checked={draft.optedOut} onChange={e => onChange({ ...draft, optedOut: e.target.checked, marketingConsent: e.target.checked ? false : draft.marketingConsent, emailMarketingConsent: e.target.checked ? false : draft.emailMarketingConsent })} /> Customer opted out of marketing</label>
+      <label className="check-line"><input type="checkbox" checked={draft.emailMarketingConsent} disabled={draft.optedOut} onChange={e => field('emailMarketingConsent', e.target.checked)} /> Email marketing consent explicitly confirmed</label>
+      {draft.emailMarketingConsent && <label>Email consent source *<input required maxLength={140} value={draft.emailConsentSource} onChange={e => field('emailConsentSource', e.target.value)} placeholder="e.g. signed email opt-in form" /></label>}
       <small>Only mark consent if there is genuine evidence. Do not infer consent from a purchase or visit.</small>
     </div>
   </div>
@@ -60,6 +65,10 @@ export default function App() {
   const [messages, setMessages] = useState<Sms[]>([])
   const [search, setSearch] = useState('')
   const [tagFilter, setTagFilter] = useState('all')
+  const [segmentFilter, setSegmentFilter] = useState<Segment>('all')
+  const [erpStatus, setErpStatus] = useState<ErpSyncStatus | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const [commChannel, setCommChannel] = useState<'sms' | 'email'>('sms')
   const [editor, setEditor] = useState<{ id: number | null; draft: CustomerDraft } | null>(null)
   const [newDealOpen, setNewDealOpen] = useState(false)
   const [dealDraft, setDealDraft] = useState({ customerId: '', product: '', amount: '', followUpAt: '', notes: '' })
@@ -75,9 +84,10 @@ export default function App() {
   const selected = customers.find(c => c.id === selectedId) || null
   const filtered = useMemo(() => customers.filter(c =>
     (tagFilter === 'all' || c.tags.some(t => String(t.id) === tagFilter)) &&
+    matchesSegment(c, segmentFilter) &&
     (!search.trim() || [c.name, c.phone, c.email, c.source, c.location]
       .some(v => (v || '').toLowerCase().includes(search.toLowerCase().trim())))
-  ), [customers, search, tagFilter])
+  ), [customers, search, tagFilter, segmentFilter])
 
   const wonTotal = deals.filter(d => d.stage === 'WON').reduce((sum, d) => sum + (d.amount || 0), 0)
   const openDeals = deals.filter(d => !['WON', 'LOST'].includes(d.stage))
@@ -103,6 +113,32 @@ export default function App() {
   }, [session])
 
   useEffect(() => {
+    if (!session) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const status = await api<ErpSyncStatus>('/erp/status')
+        if (cancelled) return
+        setErpStatus(status)
+        if (!status.configured) return
+        setSyncing(true)
+        try {
+          const result = await post<ErpSyncResult>('/erp/sync', {})
+          if (cancelled) return
+          await reload()
+          setErpStatus(await api<ErpSyncStatus>('/erp/status'))
+          setFeedback('ERP auto-sync complete: ' + result.imported + ' new, ' + result.updated + ' updated, ' + result.skipped + ' skipped.')
+        } catch (error) {
+          if (!cancelled) setFeedback('ERP auto-sync: ' + getError(error))
+        } finally {
+          if (!cancelled) setSyncing(false)
+        }
+      } catch(error) { if (!cancelled) setFeedback('ERP sync status: ' + getError(error)) }
+    })()
+    return () => { cancelled = true }
+  }, [session])
+
+  useEffect(() => {
     if (selectedId === null || !session) return
     void loadCustomerInfo(selectedId).catch(e => setFeedback(getError(e)))
   }, [selectedId, session])
@@ -114,6 +150,35 @@ export default function App() {
   }
 
   function notify(text: string) { setFeedback(text) }
+
+  async function syncNow() {
+    if (!erpStatus?.configured) {
+      notify('ERP sync is not configured. An approved API endpoint, owner ID and access token are required.')
+      return
+    }
+    setSyncing(true)
+    try {
+      const result = await post<ErpSyncResult>('/erp/sync', {})
+      await reload()
+      setErpStatus(await api<ErpSyncStatus>('/erp/status'))
+      notify('ERP sync complete: ' + result.imported + ' new, ' + result.updated + ' updated, ' + result.skipped + ' skipped.')
+    } catch(e) { notify(getError(e)) }
+    finally { setSyncing(false) }
+  }
+
+  function openBulk(channel: 'sms' | 'email') {
+    setCommChannel(channel)
+    setPage('communications')
+  }
+
+  function singleEmail(customer: Customer) {
+    if (!customer.email || customer.doNotEmail) {
+      notify('Email unavailable: no address or do-not-email restriction.')
+      return
+    }
+    if (!window.confirm('Open an email draft for ' + customer.name + '? No email is sent by the CRM.')) return
+    window.location.href = 'mailto:' + encodeURIComponent(customer.email)
+  }
 
   async function signIn(e: FormEvent) {
     e.preventDefault()
@@ -128,7 +193,7 @@ export default function App() {
 
   function signOut() {
     clearLogin(); setSession(null); setSelectedId(null); setCustomers([]); setDeals([]); setTags([])
-    setFeedback(''); setPassword(''); setPage('dashboard')
+    setFeedback(''); setPassword(''); setPage('dashboard'); setErpStatus(null); setSyncing(false)
   }
 
   function openCustomerEditor(customer?: Customer) {
@@ -137,7 +202,8 @@ export default function App() {
           name: customer.name, phone: customer.phone, email: customer.email || '',
           source: customer.source || '', location: customer.location || '',
           notes: customer.notes || '', marketingConsent: customer.marketingConsent,
-          consentSource: customer.consentSource || '', optedOut: customer.optedOut
+          consentSource: customer.consentSource || '', optedOut: customer.optedOut,
+          emailMarketingConsent: customer.emailMarketingConsent, emailConsentSource: customer.emailConsentSource || ''
         }
       : { ...emptyCustomer }
     setEditor({ id: customer?.id || null, draft })
@@ -273,10 +339,19 @@ export default function App() {
         {feedback && <div className="alert" role="status"><span>{feedback}</span><button onClick={() => setFeedback('')} aria-label="Dismiss">×</button></div>}
 
         {page === 'dashboard' && <>
+          <div className="sync-bar"><strong>ERP sync</strong>
+            <span>{erpStatus?.lastSuccessAt ? 'Last sync: ' + date(erpStatus.lastSuccessAt) : erpStatus?.configured ? 'Not synced yet' : 'Not connected — requires approved API credentials'}</span>
+            <button className="outline-btn small-btn" disabled={syncing || !erpStatus?.configured} onClick={() => void syncNow()}>
+              {syncing ? 'Syncing…' : '↻ Sync now'}</button></div>
           <div className="page-header">
             <div><div className="eyebrow">YOUR WORKSPACE</div><h1>Overview</h1>
               <p>A clear picture of your customers and sales progress.</p></div>
-            <button className="primary-btn" onClick={() => openCustomerEditor()}>+ Add customer</button>
+            <div className="header-actions">
+              <button className="outline-btn" disabled={syncing || !erpStatus?.configured} onClick={() => void syncNow()}>
+                {syncing ? 'Syncing…' : '↻ Sync my customers'}
+              </button>
+              <button className="primary-btn" onClick={() => openCustomerEditor()}>+ Add customer</button>
+            </div>
           </div>
           <div className="stat-grid">
             <div className="stat"><small>Total customers</small><strong>{customers.length}</strong><span>In customer database</span></div>
@@ -308,7 +383,12 @@ export default function App() {
         {page === 'customers' && <>
           <div className="page-header"><div><div className="eyebrow">YOUR CONTACTS</div><h1>Customers</h1>
             <p>Keep contact information, preferences and communication history together.</p></div>
-            <button className="primary-btn" onClick={() => openCustomerEditor()}>+ Add customer</button>
+            <div className="header-actions">
+              <button className="outline-btn" disabled={syncing || !erpStatus?.configured} onClick={() => void syncNow()}>{syncing ? 'Syncing…' : '↻ Sync'}</button>
+              <button className="outline-btn" onClick={() => openBulk('sms')}>Bulk SMS</button>
+              <button className="outline-btn" onClick={() => openBulk('email')}>Bulk email</button>
+              <button className="primary-btn" onClick={() => openCustomerEditor()}>+ Add customer</button>
+            </div>
           </div>
           <div className="workspace-columns">
             <section className="panel customer-list">
@@ -317,6 +397,9 @@ export default function App() {
                 <select aria-label="Filter by tag" value={tagFilter} onChange={e => setTagFilter(e.target.value)}>
                   <option value="all">All tags</option>{tags.map(t => <option value={t.id} key={t.id}>{t.name}</option>)}
                 </select>
+                <select aria-label="Filter by orders and spend" value={segmentFilter} onChange={e => setSegmentFilter(e.target.value as Segment)}>
+                  {SEGMENTS.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
+                </select>
               </div>
               <div className="list-caption">{filtered.length} customer{filtered.length === 1 ? '' : 's'} shown</div>
               {filtered.length === 0 ? <div className="empty">No matching customers.</div> :
@@ -324,6 +407,7 @@ export default function App() {
                   onClick={() => setSelectedId(c.id)}>
                   <span className="avatar">{c.name.charAt(0).toUpperCase()}</span>
                   <span className="row-info"><strong>{c.name}</strong><small>{c.phone} · {c.location || 'No showroom'}</small>
+                    <small>{orderLabel(c)}</small>
                     <span className="tiny-tags">{c.tags.slice(0, 2).map(t => <span key={t.id} className="tag-mini" style={{ borderColor: t.color }}>{t.name}</span>)}</span>
                   </span><span className="row-arrow">›</span>
                 </button>)}
@@ -335,15 +419,23 @@ export default function App() {
                   <div className="avatar large">{selected.name.charAt(0).toUpperCase()}</div>
                   <div className="detail-title"><h2>{selected.name}</h2><span>{selected.location || 'No showroom'} · Added {date(selected.createdAt)}</span></div>
                   <button className="outline-btn small-btn" onClick={() => openCustomerEditor(selected)}>Edit</button>
+                  <button className="outline-btn small-btn" disabled={!selected.email || selected.doNotEmail}
+                    onClick={() => singleEmail(selected)}>Single email</button>
+                  <button className="outline-btn small-btn"
+                    onClick={() => document.getElementById('single-sms-body')?.focus()}>Single SMS</button>
                 </div>
                 <div className="contact-grid">
                   <div><small>PHONE</small><strong>{selected.phone}</strong></div>
                   <div><small>EMAIL</small><strong>{selected.email || 'Not provided'}</strong></div>
                   <div><small>SOURCE</small><strong>{selected.source || 'Not specified'}</strong></div>
+                  <div><small>ORDER STATUS</small><strong>{selected.orderCount > 0 ? 'Has orders' : 'No orders'}</strong></div>
+                  <div><small>LIFETIME SPEND (ERP)</small><strong>{currency(selected.totalSpendCents / 100)}</strong></div>
+                  <div><small>FOLLOW-UP (ERP)</small><strong>{date(selected.nextFollowUpAt)}</strong></div>
                   <div><small>MARKETING SMS</small><strong className={selected.marketingConsent && !selected.optedOut ? 'positive' : 'warning'}>
                     {selected.optedOut ? 'Opted out' : selected.marketingConsent ? 'Consented' : 'No consent'}</strong></div>
                 </div>
                 {selected.notes && <div className="plain-notes"><strong>Customer notes</strong><p>{selected.notes}</p></div>}
+                {selected.erpNotes && <div className="plain-notes"><strong>ERP notes (read-only)</strong><p>{selected.erpNotes}</p></div>}
                 <div className="section-heading"><h3>Customer tags</h3><span>{selected.tags.length}</span></div>
                 <div className="tag-wrap">
                   {tags.map(t => {
@@ -371,7 +463,7 @@ export default function App() {
                     <option value="MARKETING">Marketing / sales follow-up</option><option value="SERVICE">Genuine service / delivery notification</option>
                   </select></label>
                   {smsPurpose === 'MARKETING' && (!selected.marketingConsent || selected.optedOut) && <div className="inline-warning">Marketing SMS blocked until genuine consent is recorded and any opt-out is resolved.</div>}
-                  <textarea value={smsBody} maxLength={800} onChange={e => { setSmsBody(e.target.value); setSmsRequestId(crypto.randomUUID()) }}
+                  <textarea id="single-sms-body" value={smsBody} maxLength={800} onChange={e => { setSmsBody(e.target.value); setSmsRequestId(crypto.randomUUID()) }}
                     rows={4} placeholder="Hi, thanks for visiting our showroom…" aria-label="SMS body" />
                   <div className="sms-actions"><span>{smsBody.length}/800 characters</span>
                     <button disabled={busy || !smsBody.trim() || (smsPurpose === 'MARKETING' && (!selected.marketingConsent || selected.optedOut))}
@@ -387,6 +479,9 @@ export default function App() {
             </section>
           </div>
         </>}
+
+        {page === 'communications' && <Communications customers={customers} smsMode={session.smsMode}
+          channel={commChannel} onChannel={setCommChannel} onNotice={notify} />}
 
         {page === 'pipeline' && <>
           <div className="page-header"><div><div className="eyebrow">SALES WORKFLOW</div><h1>Sales pipeline</h1>

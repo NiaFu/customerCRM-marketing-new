@@ -10,7 +10,7 @@ A focused CRM for customer management, tags, sales pipeline and **operator-confi
 - Safe **preview mode** by default; ClickSend integration enabled only by explicit environment configuration
 - Single-admin Basic Auth for MVP. No passwords, personal customer records or API keys are committed.
 
-[中文启动与使用指南](docs/START_HERE_ZH.md) · [使用 Supabase 云数据库的中文指南](docs/SUPABASE_SETUP_ZH.md)
+[中文启动与使用指南](docs/START_HERE_ZH.md) · [使用 Supabase 云数据库的中文指南](docs/SUPABASE_SETUP_ZH.md) · [ERP 同步与营销分组说明](docs/ERP_SYNC_AND_CAMPAIGNS_ZH.md)
 
 ## Cloud database option — Supabase
 
@@ -56,3 +56,11 @@ See [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for scope, test criteria an
 
 ## Security notes
 This repo is public. Never commit `.env`, `application-local.yml`, production data dumps, or credentials. Credentials are kept in memory only on the frontend (sign-in required after reload). The MVP supports a single admin account only; team accounts, fine-grained permissions, inbound SMS and delivery receipt webhooks are not yet implemented.
+
+## ERP sync and communications (optional)
+
+- When an **approved** ERP read-only API is configured, signing in triggers a best-effort sync of customers assigned to the configured sales owner. A manual Sync button is also provided.
+- Segments: no orders, has orders, ordered under A$3,000, A$3,000–5,999, A$6,000–8,999 and A$9,000+ (based on ERP totalSpendCents).
+- One-to-one SMS remains available, plus explicit-recipient bulk SMS **preview**, with consent checks and a separate live-bulk guard.
+- Email buttons create a single or BCC draft in a local email app; the CRM does not send email.
+- No ERP endpoint or token has been verified or configured yet. See the Chinese guide for setup and privacy/consent restrictions.

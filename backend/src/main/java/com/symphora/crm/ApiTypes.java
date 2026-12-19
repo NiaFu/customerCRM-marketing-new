@@ -15,7 +15,11 @@ public final class ApiTypes {
     public record Customer(long id, String name, String phone, String email,
                            String source, String location, String notes,
                            boolean marketingConsent, String consentSource, Instant consentAt,
-                           boolean optedOut, Instant createdAt, List<Tag> tags) {}
+                           boolean optedOut, Instant createdAt, List<Tag> tags,
+                           String erpCustomerId, String erpOwnerId, int orderCount,
+                           long totalSpendCents, LocalDate nextFollowUpAt, String budgetRange,
+                           String erpNotes, boolean doNotEmail,
+                           boolean emailMarketingConsent, String emailConsentSource) {}
     public record CustomerInput(
         @NotBlank @Size(max=160) String name,
         @NotBlank String phone,
@@ -25,7 +29,8 @@ public final class ApiTypes {
         @Size(max=3000) String notes,
         Boolean marketingConsent,
         @Size(max=140) String consentSource,
-        Boolean optedOut) {}
+        Boolean optedOut, Boolean emailMarketingConsent,
+        @Size(max=140) String emailConsentSource) {}
 
     public record Deal(long id, long customerId, String customerName, String product,
                        String stage, BigDecimal amount, LocalDate followUpAt,

@@ -49,4 +49,24 @@ second="$(call -X POST -d "$payload" "$BASE_URL/api/sms/send")"
 test "$(echo "$first" | jq -r '.id')" = "$(echo "$second" | jq -r '.id')"
 call "$BASE_URL/api/customers/$cid/sms" | jq -e 'length == 1' >/dev/null
 
+echo "Verifying disabled ERP sync cannot import any data..."
+call "$BASE_URL/api/erp/status" | jq -e '.configured == false' >/dev/null
+erp_status="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" -X POST "$BASE_URL/api/erp/sync")"
+test "$erp_status" = "409"
+
+echo "Verifying order segments start with no orders..."
+call "$BASE_URL/api/customers/$cid" | jq -e '.orderCount == 0 and .totalSpendCents == 0' >/dev/null
+
+echo "Verifying bulk SMS requires consent and preserves idempotency..."
+second_customer="$(call -X POST -d '{"name":"Fictional Consent Customer","phone":"0412345679","source":"CI smoke","marketingConsent":true,"consentSource":"test-only consent fixture"}' "$BASE_URL/api/customers")"
+second_id="$(echo "$second_customer" | jq -r '.id')"
+blocked_bulk="{\"customerIds\":[$cid,$second_id],\"body\":\"Preview test\",\"batchId\":\"56caf145-946a-42a3-933c-cb94d353118c\",\"confirmed\":true}"
+blocked_code="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" -H 'Content-Type: application/json' -d "$blocked_bulk" "$BASE_URL/api/sms/bulk")"
+test "$blocked_code" = "400"
+bulk="{\"customerIds\":[$second_id],\"body\":\"Preview only bulk test\",\"batchId\":\"56caf145-946a-42a3-933c-cb94d353118d\",\"confirmed\":true}"
+bulk_1="$(call -X POST -d "$bulk" "$BASE_URL/api/sms/bulk")"
+bulk_2="$(call -X POST -d "$bulk" "$BASE_URL/api/sms/bulk")"
+echo "$bulk_1" | jq -e '.mode == "preview" and .count == 1 and .messages[0].status == "PREVIEW"' >/dev/null
+test "$(echo "$bulk_1" | jq -r '.messages[0].smsId')" = "$(echo "$bulk_2" | jq -r '.messages[0].smsId')"
+
 echo "CRM API smoke test passed."
