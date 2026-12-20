@@ -64,3 +64,10 @@ This repo is public. Never commit `.env`, `application-local.yml`, production da
 - One-to-one SMS remains available, plus explicit-recipient bulk SMS **preview**, with consent checks and a separate live-bulk guard.
 - Email buttons create a single or BCC draft in a local email app; the CRM does not send email.
 - No ERP endpoint or token has been verified or configured yet. See the Chinese guide for setup and privacy/consent restrictions.
+
+### 中文 / English interface
+
+The CRM interface now supports **English** and **简体中文**. Use the **English / 中文**
+selector on the login page or in the top-right of the workspace. Your preference
+is saved locally in the browser and remains after refresh or sign-out. Switching
+language changes interface labels, not customer records or outgoing message content.

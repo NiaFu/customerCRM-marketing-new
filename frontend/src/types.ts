@@ -86,10 +86,12 @@ export function matchesSegment(c: Customer, segment: Segment): boolean {
   if (segment === '6000_8999') return c.totalSpendCents >= 600000 && c.totalSpendCents < 900000
   return c.totalSpendCents >= 900000
 }
-export function orderLabel(c: Customer): string {
-  return c.orderCount > 0
-    ? c.orderCount + ' order(s) · A$' + (c.totalSpendCents / 100).toLocaleString('en-AU', { maximumFractionDigits: 2 })
-    : 'No orders'
+export function orderLabel(c: Customer, language: 'en' | 'zh' = 'en'): string {
+  if (c.orderCount === 0) return language === 'zh' ? '无订单' : 'No orders'
+  const amount = 'A$' + (c.totalSpendCents / 100).toLocaleString('en-AU', { maximumFractionDigits: 2 })
+  return language === 'zh'
+    ? c.orderCount + ' 笔订单 · ' + amount
+    : c.orderCount + ' order(s) · ' + amount
 }
 
 export const STAGES = [
