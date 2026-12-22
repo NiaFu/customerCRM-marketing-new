@@ -76,8 +76,9 @@ language changes interface labels, not customer records or outgoing message cont
 
 Customer details and **SMS & email → Bulk email** now include a per-customer
 **Manage email permission / 管理邮件权限** action. Granting permission requires a
-valid email, a recorded genuine consent source and an explicit operator
-confirmation. It is not a blanket "allow all" setting. Revoking permission
+valid email and explicit operator confirmation of genuine customer consent.
+The consent source/evidence text is optional; any provided source is retained.
+This is not a blanket "allow all" setting. Revoking permission
 immediately excludes that contact from the recipient list; the server enforces
 opt-outs and do-not-email flags. Permission changes are noted in the customer's
 activity history. No live emails are sent by the CRM: bulk email opens a BCC

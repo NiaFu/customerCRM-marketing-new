@@ -18,7 +18,7 @@ export default function EmailPermissionForm({ customer, onSaved, onCancel }: Pro
   const [error, setError] = useState('')
 
   const blocked = !customer.email || customer.optedOut || customer.doNotEmail
-  const canSubmit = !saving && (!allowed || (!blocked && source.trim().length > 0 && verified))
+  const canSubmit = !saving && (!allowed || (!blocked && verified))
 
   async function save(e: FormEvent) {
     e.preventDefault()
@@ -28,7 +28,8 @@ export default function EmailPermissionForm({ customer, onSaved, onCancel }: Pro
     try {
       const updated = await patch<Customer>('/customers/' + customer.id + '/email-permission', {
         allowed,
-        consentSource: allowed ? source.trim() : null
+        consentSource: allowed ? (source.trim() || null) : null,
+        consentConfirmed: allowed ? verified : false
       })
       onSaved(updated)
     } catch (err) {
@@ -58,8 +59,8 @@ export default function EmailPermissionForm({ customer, onSaved, onCancel }: Pro
       : customer.optedOut ? t('This customer has opted out of marketing. Do not enable permission.')
       : t('This customer is marked Do Not Email. Permission cannot be enabled.')}</p>}
     {allowed && <>
-      <label className="permission-source">{t('Consent evidence / source *')}
-        <input required maxLength={140} value={source} disabled={blocked}
+      <label className="permission-source">{t('Consent evidence / source (optional)')}
+        <input maxLength={140} value={source} disabled={blocked}
           onChange={e => setSource(e.target.value)}
           placeholder={t('e.g. Explicit opt-in recorded at showroom on 22 Dec')} />
       </label>
@@ -69,7 +70,7 @@ export default function EmailPermissionForm({ customer, onSaved, onCancel }: Pro
         {t('I have verified the customer explicitly agreed to marketing emails.')}
       </label>
     </>}
-    <p className="permission-help">{t('This setting only records documented consent. A purchase, visit or missing opt-out is not consent. Disabling permission immediately excludes this customer from bulk email drafts.')}</p>
+    <p className="permission-help">{t('The source field is optional, but you must verify the customer actually agreed. Customers retain the right to opt out; opted-out or do-not-email contacts stay excluded from bulk email. A purchase or visit alone is not consent.')}</p>
     {error && <div className="alert error" role="alert">{error}</div>}
     <div className="modal-actions">
       <button type="button" className="outline-btn" onClick={onCancel}>{t('Cancel')}</button>
