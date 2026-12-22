@@ -45,6 +45,12 @@ public class CrmController {
         return store.updateCustomer(id,in);
     }
 
+    @PatchMapping("/customers/{id}/email-permission")
+    public Customer setEmailPermission(@PathVariable long id,
+                                       @Valid @RequestBody EmailPermissionInput in) {
+        return store.setEmailPermission(id,in);
+    }
+
     @GetMapping("/tags")
     public List<Tag> tags() { return store.tags(); }
 

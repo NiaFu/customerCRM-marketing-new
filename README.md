@@ -71,3 +71,15 @@ The CRM interface now supports **English** and **简体中文**. Use the **Engli
 selector on the login page or in the top-right of the workspace. Your preference
 is saved locally in the browser and remains after refresh or sign-out. Switching
 language changes interface labels, not customer records or outgoing message content.
+
+### Email marketing permission controls
+
+Customer details and **SMS & email → Bulk email** now include a per-customer
+**Manage email permission / 管理邮件权限** action. Granting permission requires a
+valid email, a recorded genuine consent source and an explicit operator
+confirmation. It is not a blanket "allow all" setting. Revoking permission
+immediately excludes that contact from the recipient list; the server enforces
+opt-outs and do-not-email flags. Permission changes are noted in the customer's
+activity history. No live emails are sent by the CRM: bulk email opens a BCC
+**draft** in the user's email application. Use only with documented consent and
+company approval for external customer data processing.

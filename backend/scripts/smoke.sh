@@ -69,4 +69,47 @@ bulk_2="$(call -X POST -d "$bulk" "$BASE_URL/api/sms/bulk")"
 echo "$bulk_1" | jq -e '.mode == "preview" and .count == 1 and .messages[0].status == "PREVIEW"' >/dev/null
 test "$(echo "$bulk_1" | jq -r '.messages[0].smsId')" = "$(echo "$bulk_2" | jq -r '.messages[0].smsId')"
 
+echo "Verifying per-customer email consent controls..."
+email_customer="$(call -X POST -d '{"name":"Fictional Email Permission Customer","phone":"0412345680","email":"fictional-consent@example.invalid","source":"CI fixture"}' "$BASE_URL/api/customers")"
+email_id="$(echo "$email_customer" | jq -r '.id')"
+echo "$email_customer" | jq -e '.emailMarketingConsent == false' >/dev/null
+
+# No customer email address: never grant marketing email permission.
+missing_email_code="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" \
+  -H 'Content-Type: application/json' -X PATCH \
+  -d '{"allowed":true,"consentSource":"fictional test evidence"}' \
+  "$BASE_URL/api/customers/$cid/email-permission")"
+test "$missing_email_code" = "400"
+
+# No evidence source: never grant marketing permission.
+missing_source_code="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" \
+  -H 'Content-Type: application/json' -X PATCH \
+  -d '{"allowed":true}' "$BASE_URL/api/customers/$email_id/email-permission")"
+test "$missing_source_code" = "400"
+
+# All consent changes require authentication.
+unauth_code="$(curl -s -o /dev/null -w '%{http_code}' \
+  -H 'Content-Type: application/json' -X PATCH \
+  -d '{"allowed":true,"consentSource":"fictional test evidence"}' \
+  "$BASE_URL/api/customers/$email_id/email-permission")"
+test "$unauth_code" = "401"
+
+call -X PATCH -d '{"allowed":true,"consentSource":"synthetic showroom opt-in fixture"}' \
+  "$BASE_URL/api/customers/$email_id/email-permission" \
+  | jq -e '.emailMarketingConsent == true and .emailConsentSource == "synthetic showroom opt-in fixture" and .name == "Fictional Email Permission Customer"' >/dev/null
+call "$BASE_URL/api/customers/$email_id/activities" \
+  | jq -e 'any(.[]; .body | contains("Email marketing permission enabled"))' >/dev/null
+
+call -X PATCH -d '{"allowed":false}' "$BASE_URL/api/customers/$email_id/email-permission" \
+  | jq -e '.emailMarketingConsent == false and .emailConsentSource == null' >/dev/null
+call "$BASE_URL/api/customers/$email_id/activities" \
+  | jq -e 'any(.[]; .body | contains("Email marketing permission revoked"))' >/dev/null
+
+# An explicitly opted-out customer cannot be re-enabled through the normal editor.
+opted_out_code="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" \
+  -H 'Content-Type: application/json' \
+  -X PUT -d '{"name":"Fictional Email Permission Customer","phone":"0412345680","email":"fictional-consent@example.invalid","optedOut":true,"emailMarketingConsent":true,"emailConsentSource":"fictional test evidence"}' \
+  "$BASE_URL/api/customers/$email_id")"
+test "$opted_out_code" = "400"
+
 echo "CRM API smoke test passed."
