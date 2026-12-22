@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Repository
@@ -68,6 +69,10 @@ public class CrmStore {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Record the actual source of email marketing consent before enabling it");
         }
+        if (flag(in.emailMarketingConsent()) && (flag(in.optedOut()) || optional(in.email())==null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Email marketing consent requires a contact email and no marketing opt-out");
+        }
     }
 
     private Customer withTags(Customer c) {
@@ -117,8 +122,12 @@ public class CrmStore {
     }
 
     public Customer updateCustomer(long id,CustomerInput in) {
-        customer(id);
+        Customer current=customer(id);
         consentCheck(in);
+        if (flag(in.emailMarketingConsent()) && current.doNotEmail()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Email marketing cannot be enabled for a do-not-email customer");
+        }
         boolean out=flag(in.optedOut());
         boolean consent=flag(in.marketingConsent()) && !out;
         db.sql("""
@@ -143,6 +152,46 @@ public class CrmStore {
             .param("emailConsent",flag(in.emailMarketingConsent()))
             .param("emailSourceText",flag(in.emailMarketingConsent()) ? optional(in.emailConsentSource()) : null)
             .update();
+        return customer(id);
+    }
+
+    /**
+     * Narrow email-consent endpoint. Does not overwrite ERP-linked names, email,
+     * notes or order totals and records a dated activity when permission changes.
+     */
+    @Transactional
+    public Customer setEmailPermission(long id, EmailPermissionInput input) {
+        Customer current=customer(id);
+        boolean allow=Boolean.TRUE.equals(input.allowed());
+        String evidence=allow ? optional(input.consentSource()) : null;
+        if (allow && (current.email()==null || current.email().isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "An email address is required before enabling email marketing");
+        }
+        if (allow && (current.doNotEmail() || current.optedOut())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "This customer is opted out or marked do-not-email");
+        }
+        if (allow && evidence==null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Record the actual evidence/source of email marketing consent");
+        }
+        if (current.emailMarketingConsent()==allow &&
+                Objects.equals(current.emailConsentSource(), evidence)) {
+            return current;
+        }
+        db.sql("""
+            UPDATE customers
+            SET email_marketing_consent=:allowed,
+                email_consent_source=:source,
+                updated_at=now()
+            WHERE id=:id
+            """).param("id",id).param("allowed",allow)
+              .param("source",evidence).update();
+
+        addActivity(id, allow
+            ? "Email marketing permission enabled; consent evidence: " + evidence
+            : "Email marketing permission revoked");
         return customer(id);
     }
 

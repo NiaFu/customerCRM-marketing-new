@@ -59,3 +59,29 @@ input:not([type=checkbox]):not([type=color]),select,textarea{width:100%;backgrou
 .login-language{display:flex;justify-content:flex-end;margin-bottom:4px}
 .topbar-user{display:flex;align-items:center;gap:11px}
 @media(max-width:560px){.language-switch button{padding:6px 8px;font-size:11px}.topbar-user{gap:6px}}
+
+
+/* Consent management: explicit per-customer email permissions */
+.email-permission-panel{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;background:#f4f7fc;border:1px solid #e2e9f3;padding:15px 17px;border-radius:12px;margin:17px 0}
+.permission-panel-text{display:flex;flex-direction:column;gap:5px;min-width:0}
+.permission-panel-text>strong{color:#455e81;font-size:12px;letter-spacing:.02em}
+.permission-panel-text>span{font-size:13px;font-weight:700}
+.permission-panel-text>small{font-size:11px;color:#76849a;overflow-wrap:anywhere}
+.email-permission-form{display:flex;flex-direction:column;gap:17px}
+.permission-customer{display:flex;flex-direction:column;gap:3px;font-size:14px}
+.permission-customer span{color:#718198;font-size:12px;overflow-wrap:anywhere}
+.permission-state{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e6ebf3;padding-bottom:12px;font-size:12px}
+.permission-state strong{font-size:13px}
+.permission-switch,.permission-verification{display:flex;align-items:flex-start;gap:10px;font-size:13px;cursor:pointer}
+.permission-switch input,.permission-verification input{flex-shrink:0;accent-color:#315fce;width:16px;height:16px}
+.permission-source{display:flex;flex-direction:column;gap:8px;font-size:12px;font-weight:650}
+.permission-source input{padding:11px 13px;border-radius:9px;border:1px solid #d8e0ea;min-width:0;width:100%}
+.permission-help{color:#708096;font-size:12px;line-height:1.6;margin:0}
+.recipient-row .email-permission-action{flex-shrink:0;font-size:11px;padding:7px 9px;white-space:nowrap}
+.recipient-row.recipient-disabled .email-permission-action{opacity:1}
+.recipient-row .recipient-reason{max-width:138px;line-height:1.35}
+@media(max-width:700px){.recipient-row{flex-wrap:wrap}.recipient-row .email-permission-action{margin-left:auto}.email-permission-panel{align-items:flex-start}}
+
+/* Keep the permission control visible even for an ineligible recipient. */
+.recipient-row.recipient-disabled{opacity:1;cursor:default}
+.recipient-row.recipient-disabled>span:not(.recipient-reason){opacity:.7}

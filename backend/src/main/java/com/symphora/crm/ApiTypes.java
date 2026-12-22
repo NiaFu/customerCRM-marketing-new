@@ -32,6 +32,10 @@ public final class ApiTypes {
         Boolean optedOut, Boolean emailMarketingConsent,
         @Size(max=140) String emailConsentSource) {}
 
+    // Grant or revoke a customer's marketing EMAIL permission independently of SMS.
+    public record EmailPermissionInput(@NotNull Boolean allowed,
+                                       @Size(max=140) String consentSource) {}
+
     public record Deal(long id, long customerId, String customerName, String product,
                        String stage, BigDecimal amount, LocalDate followUpAt,
                        String notes, Instant createdAt) {}

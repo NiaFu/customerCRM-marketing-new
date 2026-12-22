@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { api, clearLogin, del, patch, post, put, setLogin } from './api'
 import Communications from './Communications'
+import EmailPermissionForm from './EmailPermissionForm'
 import { LanguageSwitch, useLocale, type Language } from './i18n'
 import {
   STAGES, SEGMENTS, emptyCustomer, matchesSegment, orderLabel,
@@ -80,6 +81,7 @@ export default function App() {
   const [syncing, setSyncing] = useState(false)
   const [commChannel, setCommChannel] = useState<'sms' | 'email'>('sms')
   const [editor, setEditor] = useState<{ id: number | null; draft: CustomerDraft } | null>(null)
+  const [permissionCustomerId, setPermissionCustomerId] = useState<number | null>(null)
   const [newDealOpen, setNewDealOpen] = useState(false)
   const [dealDraft, setDealDraft] = useState({ customerId: '', product: '', amount: '', followUpAt: '', notes: '' })
   const [newTag, setNewTag] = useState('')
@@ -92,6 +94,7 @@ export default function App() {
   const [feedback, setFeedback] = useState('')
 
   const selected = customers.find(c => c.id === selectedId) || null
+  const permissionCustomer = customers.find(c => c.id === permissionCustomerId) || null
   const filtered = useMemo(() => customers.filter(c =>
     (tagFilter === 'all' || c.tags.some(t => String(t.id) === tagFilter)) &&
     matchesSegment(c, segmentFilter) &&
@@ -176,6 +179,13 @@ export default function App() {
     finally { setSyncing(false) }
   }
 
+  function emailPermissionSaved(updated: Customer) {
+    setCustomers(old => old.map(c => c.id === updated.id ? updated : c))
+    setPermissionCustomerId(null)
+    notify(t('Email permission updated.'))
+    if (selectedId === updated.id) void loadCustomerInfo(updated.id)
+  }
+
   function openBulk(channel: 'sms' | 'email') {
     setCommChannel(channel)
     setPage('communications')
@@ -203,7 +213,7 @@ export default function App() {
 
   function signOut() {
     clearLogin(); setSession(null); setSelectedId(null); setCustomers([]); setDeals([]); setTags([])
-    setFeedback(''); setPassword(''); setPage('dashboard'); setErpStatus(null); setSyncing(false)
+    setFeedback(''); setPassword(''); setPage('dashboard'); setErpStatus(null); setSyncing(false); setPermissionCustomerId(null)
   }
 
   function openCustomerEditor(customer?: Customer) {
@@ -445,6 +455,18 @@ export default function App() {
                   <div><small>{t("MARKETING SMS")}</small><strong className={selected.marketingConsent && !selected.optedOut ? 'positive' : 'warning'}>
                     {selected.optedOut ? t("Opted out") : selected.marketingConsent ? t("Consented") : t("No consent")}</strong></div>
                 </div>
+                <div className="email-permission-panel">
+                  <div className="permission-panel-text">
+                    <strong>{t('EMAIL MARKETING PERMISSION')}</strong>
+                    <span className={selected.emailMarketingConsent && !selected.optedOut && !selected.doNotEmail && selected.email ? 'positive' : 'warning'}>
+                      {selected.emailMarketingConsent && !selected.optedOut && !selected.doNotEmail && selected.email ? t('Allowed') : t('Not allowed')}
+                    </span>
+                    {selected.emailConsentSource && <small>{t('Consent source:')} {selected.emailConsentSource}</small>}
+                  </div>
+                  <button className="outline-btn small-btn" type="button" onClick={() => setPermissionCustomerId(selected.id)}>
+                    {t('Manage email permission')}
+                  </button>
+                </div>
                 {selected.notes && <div className="plain-notes"><strong>{t("Customer notes")}</strong><p>{selected.notes}</p></div>}
                 {selected.erpNotes && <div className="plain-notes"><strong>{t("ERP notes (read-only)")}</strong><p>{selected.erpNotes}</p></div>}
                 <div className="section-heading"><h3>{t("Customer tags")}</h3><span>{selected.tags.length}</span></div>
@@ -492,7 +514,8 @@ export default function App() {
         </>}
 
         {page === 'communications' && <Communications customers={customers} smsMode={session.smsMode}
-          channel={commChannel} onChannel={setCommChannel} onNotice={notify} />}
+          channel={commChannel} onChannel={setCommChannel} onNotice={notify}
+          onEditEmailPermission={c => setPermissionCustomerId(c.id)} />}
 
         {page === 'pipeline' && <>
           <div className="page-header"><div><div className="eyebrow">{t("SALES WORKFLOW")}</div><h1>{t("Sales pipeline")}</h1>
@@ -541,6 +564,11 @@ export default function App() {
         </>}
       </main>
     </div>
+
+    {permissionCustomer && <Modal title={t('Manage email permission')} close={() => setPermissionCustomerId(null)}>
+      <EmailPermissionForm key={permissionCustomer.id} customer={permissionCustomer}
+        onSaved={emailPermissionSaved} onCancel={() => setPermissionCustomerId(null)} />
+    </Modal>}
 
     {editor && <Modal title={editor.id ? t("Edit customer") : t("New customer")} close={() => setEditor(null)}>
       <form onSubmit={saveCustomer} className="modal-form"><CustomerFields draft={editor.draft} onChange={draft => setEditor({ ...editor, draft })} />

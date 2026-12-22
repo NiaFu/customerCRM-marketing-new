@@ -10,6 +10,7 @@ type Props = {
   channel: Channel
   onChannel: (channel: Channel) => void
   onNotice: (message: string) => void
+  onEditEmailPermission: (customer: Customer) => void
 }
 
 const eligibleFor = (customer: Customer, channel: Channel) =>
@@ -17,7 +18,7 @@ const eligibleFor = (customer: Customer, channel: Channel) =>
     ? customer.marketingConsent
     : Boolean(customer.email) && customer.emailMarketingConsent && !customer.doNotEmail)
 
-export default function Communications({ customers, smsMode, channel, onChannel, onNotice }: Props) {
+export default function Communications({ customers, smsMode, channel, onChannel, onNotice, onEditEmailPermission }: Props) {
   const { t, language } = useLocale()
   const [segment, setSegment] = useState<Segment>('all')
   const [selected, setSelected] = useState<number[]>([])
@@ -111,15 +112,26 @@ export default function Communications({ customers, smsMode, channel, onChannel,
         <button className="outline-btn small-btn" onClick={() => setSelected([])}>{t("Clear selection")}</button>
       </div>
       <div className="recipient-list">
-        {matched.map(c => <label key={c.id} className={'recipient-row ' + (!eligibleFor(c,channel) ? 'recipient-disabled' : '')}>
-          <input type="checkbox" disabled={!eligibleFor(c,channel) || busy ||
+        {matched.map(c => {
+          const reason = c.optedOut ? t('Opted out')
+            : channel === 'email' ? (!c.email ? t('No email address') :
+                c.doNotEmail ? t('Do not email') :
+                !c.emailMarketingConsent ? t('Email consent not recorded') : '')
+            : !c.marketingConsent ? t('SMS consent not recorded') : ''
+          return <div key={c.id} className={'recipient-row ' + (!eligibleFor(c,channel) ? 'recipient-disabled' : '')}>
+          <input type="checkbox" aria-label={t('Select recipient:') + ' ' + c.name}
+            disabled={!eligibleFor(c,channel) || busy ||
             (!selected.includes(c.id) && chosen.length >= maxRecipients)}
             checked={selected.includes(c.id) && eligibleFor(c,channel)}
             onChange={e => toggle(c.id,e.target.checked)}/>
           <span><strong>{c.name}</strong><small>{orderLabel(c, language)}</small></span>
           <span className="recipient-contact">{channel === 'sms' ? c.phone : c.email || t('No email')}</span>
-          {!eligibleFor(c,channel) && <span className="recipient-reason">{t("Not eligible")}</span>}
-        </label>)}
+          {!eligibleFor(c,channel) && <span className="recipient-reason">{reason || t('Not eligible')}</span>}
+          {channel === 'email' && <button type="button" className="outline-btn small-btn email-permission-action"
+            onClick={() => onEditEmailPermission(c)} disabled={busy}>
+            {t('Manage permission')}
+          </button>}
+        </div>})}
         {matched.length === 0 && <p className="empty">{t("No customers in this segment.")}</p>}
       </div>
       <div className="compose-area">
