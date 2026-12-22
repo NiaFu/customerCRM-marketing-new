@@ -81,11 +81,11 @@ missing_email_code="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD
   "$BASE_URL/api/customers/$cid/email-permission")"
 test "$missing_email_code" = "400"
 
-# No evidence source: never grant marketing permission.
-missing_source_code="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" \
+# Consent-source text is optional, but a positive operator confirmation is mandatory.
+missing_confirmation_code="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" \
   -H 'Content-Type: application/json' -X PATCH \
   -d '{"allowed":true}' "$BASE_URL/api/customers/$email_id/email-permission")"
-test "$missing_source_code" = "400"
+test "$missing_confirmation_code" = "400"
 
 # All consent changes require authentication.
 unauth_code="$(curl -s -o /dev/null -w '%{http_code}' \
@@ -94,9 +94,17 @@ unauth_code="$(curl -s -o /dev/null -w '%{http_code}' \
   "$BASE_URL/api/customers/$email_id/email-permission")"
 test "$unauth_code" = "401"
 
-call -X PATCH -d '{"allowed":true,"consentSource":"synthetic showroom opt-in fixture"}' \
+# Grant WITHOUT an optional evidence/source description.
+call -X PATCH -d '{"allowed":true,"consentConfirmed":true}' \
   "$BASE_URL/api/customers/$email_id/email-permission" \
-  | jq -e '.emailMarketingConsent == true and .emailConsentSource == "synthetic showroom opt-in fixture" and .name == "Fictional Email Permission Customer"' >/dev/null
+  | jq -e '.emailMarketingConsent == true and .emailConsentSource == null and .name == "Fictional Email Permission Customer"' >/dev/null
+call "$BASE_URL/api/customers/$email_id/activities" \
+  | jq -e 'any(.[]; .body | contains("source not provided"))' >/dev/null
+
+# Supplying an optional source is supported and retained when available.
+call -X PATCH -d '{"allowed":true,"consentConfirmed":true,"consentSource":"synthetic showroom opt-in fixture"}' \
+  "$BASE_URL/api/customers/$email_id/email-permission" \
+  | jq -e '.emailMarketingConsent == true and .emailConsentSource == "synthetic showroom opt-in fixture"' >/dev/null
 call "$BASE_URL/api/customers/$email_id/activities" \
   | jq -e 'any(.[]; .body | contains("Email marketing permission enabled"))' >/dev/null
 
@@ -104,6 +112,21 @@ call -X PATCH -d '{"allowed":false}' "$BASE_URL/api/customers/$email_id/email-pe
   | jq -e '.emailMarketingConsent == false and .emailConsentSource == null' >/dev/null
 call "$BASE_URL/api/customers/$email_id/activities" \
   | jq -e 'any(.[]; .body | contains("Email marketing permission revoked"))' >/dev/null
+
+# The full editor can also save confirmed email permission with an empty source.
+call -X PUT -d '{"name":"Fictional Email Permission Customer","phone":"0412345680","email":"fictional-consent@example.invalid","emailMarketingConsent":true,"emailConsentSource":null}' \
+  "$BASE_URL/api/customers/$email_id" \
+  | jq -e '.emailMarketingConsent == true and .emailConsentSource == null' >/dev/null
+
+# Customer opts out: preserve their preference, suppress email campaigns.
+call -X PUT -d '{"name":"Fictional Email Permission Customer","phone":"0412345680","email":"fictional-consent@example.invalid","optedOut":true,"emailMarketingConsent":false}' \
+  "$BASE_URL/api/customers/$email_id" \
+  | jq -e '.optedOut == true and .emailMarketingConsent == false' >/dev/null
+blocked_regrant="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" \
+  -H 'Content-Type: application/json' -X PATCH \
+  -d '{"allowed":true,"consentConfirmed":true}' \
+  "$BASE_URL/api/customers/$email_id/email-permission")"
+test "$blocked_regrant" = "400"
 
 # An explicitly opted-out customer cannot be re-enabled through the normal editor.
 opted_out_code="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" \

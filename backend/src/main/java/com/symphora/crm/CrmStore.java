@@ -65,10 +65,6 @@ public class CrmStore {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Record the actual source of SMS marketing consent before enabling it");
         }
-        if (flag(in.emailMarketingConsent()) && optional(in.emailConsentSource())==null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "Record the actual source of email marketing consent before enabling it");
-        }
         if (flag(in.emailMarketingConsent()) && (flag(in.optedOut()) || optional(in.email())==null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Email marketing consent requires a contact email and no marketing opt-out");
@@ -172,9 +168,9 @@ public class CrmStore {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "This customer is opted out or marked do-not-email");
         }
-        if (allow && evidence==null) {
+        if (allow && !flag(input.consentConfirmed())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "Record the actual evidence/source of email marketing consent");
+                "Confirm that the customer explicitly agreed to marketing emails");
         }
         if (current.emailMarketingConsent()==allow &&
                 Objects.equals(current.emailConsentSource(), evidence)) {
@@ -190,7 +186,8 @@ public class CrmStore {
               .param("source",evidence).update();
 
         addActivity(id, allow
-            ? "Email marketing permission enabled; consent evidence: " + evidence
+            ? "Email marketing permission enabled; operator confirmed explicit customer agreement"
+                + (evidence==null ? "; source not provided" : "; consent source: " + evidence)
             : "Email marketing permission revoked");
         return customer(id);
     }

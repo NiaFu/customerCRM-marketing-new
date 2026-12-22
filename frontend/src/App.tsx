@@ -50,7 +50,7 @@ function CustomerFields({ draft, onChange }: {
       {draft.marketingConsent && <label>{t("Consent source *")}<input required maxLength={140} value={draft.consentSource} onChange={e => field('consentSource', e.target.value)} placeholder={t("e.g. showroom opt-in form, 24 Nov 2026")} /></label>}
       <label className="check-line"><input type="checkbox" checked={draft.optedOut} onChange={e => onChange({ ...draft, optedOut: e.target.checked, marketingConsent: e.target.checked ? false : draft.marketingConsent, emailMarketingConsent: e.target.checked ? false : draft.emailMarketingConsent })} /> {t("Customer opted out of marketing")}</label>
       <label className="check-line"><input type="checkbox" checked={draft.emailMarketingConsent} disabled={draft.optedOut} onChange={e => field('emailMarketingConsent', e.target.checked)} /> {t("Email marketing consent explicitly confirmed")}</label>
-      {draft.emailMarketingConsent && <label>{t("Email consent source *")}<input required maxLength={140} value={draft.emailConsentSource} onChange={e => field('emailConsentSource', e.target.value)} placeholder={t("e.g. signed email opt-in form")} /></label>}
+      {draft.emailMarketingConsent && <label>{t("Email consent source (optional)")}<input maxLength={140} value={draft.emailConsentSource} onChange={e => field('emailConsentSource', e.target.value)} placeholder={t("e.g. signed email opt-in form")} /></label>}
       <small>{t("Only mark consent if there is genuine evidence. Do not infer consent from a purchase or visit.")}</small>
     </div>
   </div>
