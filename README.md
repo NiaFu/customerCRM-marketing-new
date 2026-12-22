@@ -43,6 +43,46 @@ For live SMS set `SMS_MODE=clicksend`, `CLICKSEND_USERNAME`, `CLICKSEND_API_KEY`
 
 Provider acceptance/queueing **does not prove handset delivery**. Delivery receipts and inbound STOP automation are phase-2 items. Process opt-outs manually and immediately in this MVP.
 
+### ClickSend connection check and SMS testing
+
+In the customer single-SMS page or **SMS & email → Bulk SMS**, see the
+**ClickSend SMS connection** section. Its **Test ClickSend API** button sends
+one test request to the ClickSend official non-delivering synthetic number
+`+61411111111`. According to ClickSend, this number is not delivered or
+billed. This confirms API access, not mobile-handset delivery. No API keys
+are shown on the web page.
+
+Find your **API Username** and **API Key** in your own ClickSend dashboard,
+then fill your *local* `.env` with:
+
+```dotenv
+CLICKSEND_USERNAME=your_api_username
+CLICKSEND_API_KEY=your_api_key
+SMS_MODE=preview
+SMS_TEST_ONLY=true
+SMS_TEST_PHONE=
+BULK_SMS_ENABLED=false
+```
+
+Restart the backend (it reads environment variables only at startup).
+With valid credentials the API test button becomes enabled, even while SMS
+remains in preview mode. It can then confirm ClickSend access at no cost.
+Do not copy API keys into chats or source control.
+
+For a **single SMS to your own phone**, explicitly set
+`SMS_TEST_PHONE=your_own_Australian_mobile`, switch to
+`SMS_MODE=clicksend`, restart the backend, and use a fictional SERVICE
+customer with your own number. Such a message may incur a standard charge.
+While `SMS_TEST_ONLY=true`, other real numbers cannot be sent to, and bulk
+live sends remain disabled independently by `BULK_SMS_ENABLED=false`.
+Do not remove these restrictions to send marketing SMS without documented
+consent, sender identification, and working STOP/opt-out management.
+ClickSend QUEUED is not proof of delivery. Australian alphanumeric sender
+IDs need appropriate registration.
+
+`GET /api/sms/connection` returns safe configuration status and
+`POST /api/sms/test-connection` sends the non-delivering provider test.
+
 ## API summary
 - `GET /api/me` — credential check
 - `GET|POST /api/customers`, `GET|PUT /api/customers/{id}`

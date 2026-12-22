@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { api, clearLogin, del, patch, post, put, setLogin } from './api'
 import Communications from './Communications'
 import EmailPermissionForm from './EmailPermissionForm'
+import SmsConnectionPanel from './SmsConnectionPanel'
 import { LanguageSwitch, useLocale, type Language } from './i18n'
 import {
   STAGES, SEGMENTS, emptyCustomer, matchesSegment, orderLabel,
@@ -490,6 +491,7 @@ export default function App() {
                 <div className="history">{activities.length === 0 ? <p className="muted">{t("No notes yet.")}</p> :
                   activities.map(a => <div className="history-item" key={a.id}><div>{a.body}</div><small>{formatDate(a.createdAt)}</small></div>)}</div>
                 <div className="detail-divider" />
+                <SmsConnectionPanel />
                 <div className="section-heading"><h3>{t("Manual SMS")}</h3><span className={'status ' + (session.smsMode === 'preview' ? 'preview' : 'queued')}>{session.smsMode === 'preview' ? t("Preview only") : t('Live SMS')}</span></div>
                 <form onSubmit={sendSms} className="sms-form">
                   <label>{t("Message purpose")}<select value={smsPurpose} onChange={e => setSmsPurpose(e.target.value as 'MARKETING' | 'SERVICE')}>
