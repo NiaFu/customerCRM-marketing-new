@@ -49,6 +49,13 @@ second="$(call -X POST -d "$payload" "$BASE_URL/api/sms/send")"
 test "$(echo "$first" | jq -r '.id')" = "$(echo "$second" | jq -r '.id')"
 call "$BASE_URL/api/customers/$cid/sms" | jq -e 'length == 1' >/dev/null
 
+echo "Checking safe ClickSend connection diagnostic defaults..."
+call "$BASE_URL/api/sms/connection" | jq -e '.provider == "ClickSend" and .configured == false and .mode == "preview" and .testOnly == true' >/dev/null
+sms_test_code="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" -X POST "$BASE_URL/api/sms/test-connection")"
+test "$sms_test_code" = "409"
+sms_unauth="$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/api/sms/test-connection")"
+test "$sms_unauth" = "401"
+
 echo "Verifying disabled ERP sync cannot import any data..."
 call "$BASE_URL/api/erp/status" | jq -e '.configured == false' >/dev/null
 erp_status="$(curl -s -o /dev/null -w '%{http_code}' -u "$USER:$PASSWORD" -X POST "$BASE_URL/api/erp/sync")"

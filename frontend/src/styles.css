@@ -85,3 +85,13 @@ input:not([type=checkbox]):not([type=color]),select,textarea{width:100%;backgrou
 /* Keep the permission control visible even for an ineligible recipient. */
 .recipient-row.recipient-disabled{opacity:1;cursor:default}
 .recipient-row.recipient-disabled>span:not(.recipient-reason){opacity:.7}
+
+/* ClickSend integration diagnostics (credentials are never shown in browser). */
+.sms-connection-panel{border:1px solid #d7e2f3;background:#f5f8fe;border-radius:12px;padding:15px 17px;margin:16px 0;max-width:100%}
+.sms-connection-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.sms-connection-heading strong{display:block;color:#234b80;font-size:13px}
+.sms-connection-heading p{font-size:12px;margin:5px 0 0;color:#627895}
+.sms-connection-heading small{color:#7c899b;font-size:11px}
+.sms-connection-hint{margin:10px 0 0!important;font-size:12px;line-height:1.6;color:#697f9a}
+.sms-connection-success{margin:12px 0 0;color:#1c7853;font-size:12px}
+.sms-connection-error{margin:12px 0 0;color:#b34040;font-size:12px}

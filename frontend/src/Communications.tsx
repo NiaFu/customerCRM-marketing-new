@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { post } from './api'
 import { useLocale } from './i18n'
+import SmsConnectionPanel from './SmsConnectionPanel'
 import { SEGMENTS, matchesSegment, orderLabel, type Customer, type Segment } from './types'
 
 type Channel = 'sms' | 'email'
@@ -97,6 +98,7 @@ export default function Communications({ customers, smsMode, channel, onChannel,
           </select>
         </label>
       </div>
+      {channel === 'sms' && <SmsConnectionPanel />}
       <div className="message-metrics">
         <span>{t("Matched:")} <strong>{matched.length}</strong></span>
         <span>{t("Eligible:")} <strong>{eligible.length}</strong></span>

@@ -48,6 +48,10 @@ class BulkSmsController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Bulk SMS includes a recipient without verified marketing consent or with an opt-out");
             }
+            if(!"preview".equals(mode) && !single.allowedForLiveTest(c.phone())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Test-only mode blocks this bulk SMS recipient");
+            }
         }
         var statuses=new ArrayList<Map<String,Object>>();
         for(Long id:input.customerIds()) {
